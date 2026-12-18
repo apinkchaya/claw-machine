@@ -155,7 +155,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .cell svg{width:62%}
 #done .sheet{max-width:350px;padding:32px 24px;text-align:center;align-items:center;gap:12px}
 #done p{line-height:1.65}
-#fx{display:none;position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
+#fx{display:none;position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:99}
 
 @media (prefers-reduced-motion:reduce){
   .wobble,#rays,.on .bulb,#hint{animation:none}
@@ -263,7 +263,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
       <rect x="226" y="516" width="132" height="100" fill="transparent"/>
       <rect x="244" y="526" width="96" height="82" rx="16" fill="var(--light)" stroke="var(--line)" stroke-width="3.5"/>
       <rect x="287" y="538" width="10" height="36" rx="5" fill="var(--deep)"/>
-      <text x="292" y="597" text-anchor="middle" font-size="13" font-weight="700" fill="var(--deep)">หยอดเหรียญ</text>
+      <text x="292" y="597" text-anchor="middle" font-size="13" font-weight="700" fill="var(--deep)" id="coinLabel">หยอดเหรียญ</text>
       <g id="coinPiece" opacity="0"><ellipse id="coinE" rx="17" ry="17" fill="var(--butter)" stroke="#b8862b" stroke-width="3"/></g>
       <g id="hint"><path d="M292 524v-1" /><circle cx="334" cy="532" r="16" fill="var(--butter)" stroke="#b8862b" stroke-width="3"/>
         <path d="M334 539v-13M328 531l6-6 6 6" transform="rotate(-90 334 532)" fill="none" stroke="#7a5512" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
@@ -301,7 +301,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <div class="overlay" id="done" role="dialog" aria-modal="true" aria-label="สะสมครบแล้ว">
   <div class="sheet"><div class="c-emoji">🎉</div><h2>ครบทุกชิ้นแล้ว</h2>
     <p>เก่งมาก คีบหมดตู้แล้ว<br>ถ้าเริ่มใหม่ ของสะสมจะถูกล้างและสุ่มลำดับใหม่</p>
-    <button class="btn main" id="restart">เริ่มใหม่</button><button class="btn" id="doneCol">ดูของสะสม</button></div>
+    <button class="btn main" id="doneCol">ดูของสะสม</button><button class="btn" id="restart">เริ่มใหม่</button></div>
 </div>
 
 <canvas id="fx" aria-hidden="true"></canvas>
@@ -476,7 +476,8 @@ function frame(now){
 }
 let lever=0,spare=null; // spare = ช่องว่างที่ต้องเติม เมื่อของมีมากกว่าที่ตู้ใส่ได้
 const lcd=s=>$("lcd").textContent=s;
-function setMode(m){ mode=m; $("drop").classList.toggle("off",m!=="aim");
+function setMode(m){ mode=m; const end=m==="idle"&&complete(); $("coinLabel").textContent=end?"เล่นใหม่":"หยอดเหรียญ";
+  $("coin").setAttribute("aria-label",end?"เล่นใหม่":"หยอดเหรียญเพื่อเริ่มเล่น"); $("drop").classList.toggle("off",m!=="aim");
   lcd({idle:complete()?"หมดแล้ว":"หยอดเหรียญ",coin:"สวัสดี!",aim:"เหลือ "+save.deck.length+" ลูก",busy:"ลุ้นนน...",reveal:"เย้!"}[m]); }
 
 async function insertCoin(){
@@ -593,7 +594,8 @@ function fillCard(root,p){
 }
 
 /* ── หน้าต่างต่างๆ ── */
-function show(id){ if(!$(id).classList.contains("show")){ $(id).classList.add("show"); opened++; } input={stick:0,left:false,right:false}; }
+// หน้าที่เปิดทีหลังอยู่บนสุดเสมอ
+function show(id){ if(!$(id).classList.contains("show")){ $(id).classList.add("show"); $(id).style.zIndex=10+opened++; } input={stick:0,left:false,right:false}; }
 function hide(id){ if($(id).classList.contains("show")){ $(id).classList.remove("show"); opened--; $(id).querySelectorAll("iframe").forEach(v=>v.remove()); } }
 function openCollection(){
   $("result").querySelectorAll("iframe").forEach(v=>{ v.src=v.src; }); // หยุดเพลงก่อนเปิดหน้าสะสม
@@ -635,7 +637,8 @@ $("coin").addEventListener("click",insertCoin);
 $("capsule").addEventListener("click",tapCapsule);
 $("skip").onclick=()=>showCard();
 $("again").onclick=()=>{ audio(); nextRound(); };
-$("toCol").onclick=$("doneCol").onclick=openCollection;
+$("toCol").onclick=openCollection;
+$("doneCol").onclick=()=>{ hide("done"); openCollection(); };  // ปิดของสะสมแล้วกลับไปที่ตู้ว่าง แตะช่องเหรียญเพื่อเล่นใหม่
 $("openCol").onclick=()=>{ audio(); if(mode==="idle"||mode==="aim") openCollection(); };
 $("closeCol").onclick=()=>hide("col");
 $("closeView").onclick=()=>hide("view");
