@@ -15,9 +15,11 @@
 const MACHINE_NAME = "คีบใจ";                       // ชื่อตู้
 const TAGLINE      = "หยอดเหรียญ ลุ้นของข้างใน";      // คำเล็กๆ ใต้ชื่อตู้
 const CATCH_WORD   = "ได้แล้ว!";                     // คำที่เด้งขึ้นตอนคีบได้ (สั้นๆ)
+/* สีลูกบอลในตู้ สุ่มจากรายการนี้ เพิ่มหรือลบสีได้ */
+const BALL_COLORS  = ["#f4a3b3", "#8ec5e6", "#ffd67a", "#b7a5e0", "#9fd3a6", "#f7b58a"];
 const MAIN_COLOR   = "#a8d3ea";                     // สีตู้ เช่น ชมพู "#f3b6c4"  เขียว "#b9d8a8"
 
-/* รูปตัวละครในตู้ (PNG พื้นหลังใสจะสวยสุด) วางไฟล์ไว้ในโฟลเดอร์ images
+/* ตัวละครที่กระโดดออกมาตอนเปิดลูกบอล (PNG พื้นหลังใสจะสวยสุด) วางไฟล์ไว้ในโฟลเดอร์ images
    ตัวอย่าง:  const CHARACTERS = ["images/char1.png", "images/char2.png"];
    ถ้าปล่อยว่างไว้ หรือหารูปไม่เจอ จะใช้สัตว์ที่วาดไว้ให้แทน              */
 const CHARACTERS = [];
@@ -28,8 +30,8 @@ const CHARACTERS = [];
    message : ข้อความ (ขึ้นบรรทัดใหม่ใช้ \n)
    image   : รูป เช่น "images/1.jpg"
    link    : ลิงก์                 linkText : คำบนปุ่มลิงก์
-             (ถ้าเป็นลิงก์ YouTube จะมีตัวเล่นในการ์ดให้เอง เห็นเฉพาะตอนเปิดผ่านเว็บจริง)
-   special : true = แคปซูลทอง
+             (ถ้าเป็นลิงก์ YouTube จะขึ้นเป็นตัวเล่นในการ์ดแทนปุ่ม เห็นเฉพาะตอนเปิดผ่านเว็บจริง)
+   special : true = ลูกบอลจะกลายเป็นสีทองตอนกำลังเปิด
    ช่องไหนไม่ใช้ ไม่ต้องใส่                                            */
 const PRIZES = [
   { id: 1, emoji: "🌷", message: "วันนี้เก่งมากแล้วนะ" },
@@ -97,6 +99,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #reveal.special #rays{opacity:1}
 @keyframes spin{to{transform:rotate(360deg)}}
 #capsule{position:relative;width:min(66vw,290px);aspect-ratio:1;touch-action:manipulation}
+#capsule svg *{transition:fill .35s,stroke .35s}
 #capsule svg{width:100%;height:100%;overflow:visible;display:block}
 .kb #capsule:focus-visible{border-radius:50%}
 .wobble{animation:wob 1.5s ease-in-out infinite}
@@ -337,7 +340,7 @@ function reconcile(){ // ให้ข้อมูลที่เคยบัน�
     save.deck.splice(Math.floor(Math.random()*(save.deck.length+1)),0,id);
   store();
 }
-function drawPrize(char){ const id=save.deck.shift(); save.found.push(id); save.pending={id,char}; store(); return id; }
+function drawPrize(ball){ const id=save.deck.shift(); save.found.push(id); save.pending={id,ball,char:Math.floor(Math.random()*charCount())}; store(); return id; }
 const seen = () => save.found.length-(save.pending?1:0);
 const complete = () => save.deck.length===0 && !save.pending;
 function counts(){ $("count").textContent=$("colCount").textContent=seen()+"/"+prizes.size; }
@@ -400,22 +403,28 @@ const E={lin:t=>t,io:t=>t<.5?2*t*t:1-(2-2*t)**2/2,out:t=>1-(1-t)**3,in:t=>t*t,
 const tween=(ms,fn,ease=E.io)=>new Promise(res=>tweens.add({t:0,ms,fn,ease,res}));
 const wait=ms=>tween(ms,()=>{});
 
-/* ── กองตัวละคร ── */
-const RAIL=164,REST=34,HOLD=44,MINX=146,MAXX=318,CHUTE=90;
+/* ── กองลูกบอล ── */
+const BALLS=BALL_COLORS.filter(c=>/^#[0-9a-f]{6}$/i.test(c)); if(!BALLS.length) BALLS.push("#8ec5e6");
+const ballColor=i=>BALLS[i%BALLS.length];
+function ballSVG(i){ const c=ballColor(i),ln=mix(c,"#3a2c4d",.6);
+  return `<circle r="19.6" fill="${mix(c,"#ffffff",.72)}"/><path d="M-19.6 0A19.6 19.6 0 0 0 19.6 0Z" fill="${c}"/>
+  <path d="M-13.500 8A16 16 0 0 0 -6 14.500" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.400" stroke-linecap="round"/><path d="M-13.800 -7A15.500 15.500 0 0 1 -5.500 -14" fill="none" stroke="#fff" stroke-width="3.200" stroke-linecap="round"/>
+  <rect x="-20.300" y="-2" width="40.600" height="4" rx="2" fill="${mix(c,"#ffffff",.5)}" stroke="${ln}" stroke-width="1.400"/><circle r="19.600" fill="none" stroke="${ln}" stroke-width="2.200"/>`; }
+const RAIL=164,REST=34,HOLD=36,MINX=146,MAXX=318,CHUTE=90;
 // จำนวนในตู้ = จำนวนของที่ยังไม่ได้ คีบแล้วหายไปเลย (ถ้าของเกิน 14 ชิ้น จะทยอยเติมจากที่เหลือ)
-const CAP=14,ROWY=[374,344,316,290];
+const CAP=14,ROWY=[376,340.5,305,269.5];
 let items=[];
 function place(it){ it.el.setAttribute("transform",`translate(${it.x} ${it.y}) rotate(${it.r})`); }
 function layout(n){ // เรียงเป็นพีระมิด แถวบนวางบนร่องของแถวล่าง
   const out=[]; let lo=0,cap=5,last=-1;
   for(let row=0;row<4&&n>0&&cap>0;row++){ const k=Math.min(n,cap); lo+=Math.floor((cap-k)/2);
-    for(let i=lo;i<lo+k;i++){ last=newChar(last); out.push([row,i,last]); } n-=k; cap=k-1; }
+    for(let i=lo;i<lo+k;i++){ last=newBall(last); out.push([row,i,last]); } n-=k; cap=k-1; }
   return out;
 }
-function newChar(not){ let c; do c=Math.floor(Math.random()*charCount()); while(charCount()>1&&c===not); return c; }
+function newBall(not){ let c; do c=Math.floor(Math.random()*BALLS.length); while(BALLS.length>1&&c===not); return c; }
 function addItem([row,i,c]){
-  const el=document.createElementNS(NS,"g"); el.innerHTML=charSVG(c);
-  const it={row,i,c,el,x:150+i*41+row*20.5,y:ROWY[row],homeY:ROWY[row],r:rnd(-13,13)}; place(it);
+  const el=document.createElementNS(NS,"g"); el.innerHTML=ballSVG(c);
+  const it={row,i,c,el,x:150+i*41+row*20.5,y:ROWY[row],homeY:ROWY[row],r:rnd(-38,38)}; place(it);
   const z=o=>o.row*10+o.i,after=items.filter(o=>z(o)>z(it)).sort((a,b)=>z(a)-z(b))[0]; $("pile").insertBefore(el,after?after.el:null);
   items.push(it); return it;
 }
@@ -441,7 +450,7 @@ function render(){
   $("trolley").setAttribute("x",claw.x-17);
   const c=$("cable"); c.setAttribute("x1",claw.x); c.setAttribute("y1",RAIL); c.setAttribute("x2",hx); c.setAttribute("y2",hy);
   $("hub").setAttribute("transform",`translate(${hx} ${hy}) rotate(${-claw.th*57.3})`);
-  const a=lerp(-9,15,claw.open); $("pl").setAttribute("transform",`rotate(${a} -9 4)`); $("pr").setAttribute("transform",`rotate(${-a} 9 4)`);
+  const a=lerp(-2,15,claw.open); $("pl").setAttribute("transform",`rotate(${a} -9 4)`); $("pr").setAttribute("transform",`rotate(${-a} 9 4)`);
   if(held){ const s=Math.sin(claw.th),k=Math.cos(claw.th),d=HOLD+held.dip; held.x=hx+s*d; held.y=hy+k*d; held.r=held.r0-claw.th*57.3; place(held); }
 }
 let last=0;
@@ -468,7 +477,7 @@ function frame(now){
 let lever=0,spare=null; // spare = ช่องว่างที่ต้องเติม เมื่อของมีมากกว่าที่ตู้ใส่ได้
 const lcd=s=>$("lcd").textContent=s;
 function setMode(m){ mode=m; $("drop").classList.toggle("off",m!=="aim");
-  lcd({idle:complete()?"หมดแล้ว":"หยอดเหรียญ",coin:"สวัสดี!",aim:"เหลือ "+save.deck.length+" ตัว",busy:"ลุ้นนน...",reveal:"เย้!"}[m]); }
+  lcd({idle:complete()?"หมดแล้ว":"หยอดเหรียญ",coin:"สวัสดี!",aim:"เหลือ "+save.deck.length+" ลูก",busy:"ลุ้นนน...",reveal:"เย้!"}[m]); }
 
 async function insertCoin(){
   if(mode!=="idle"||opened) return; audio();
@@ -498,7 +507,7 @@ async function grab(){
   held=null; const y0=it.y,xx=it.x;
   await tween(380,e=>{ it.y=lerp(y0,440,e); it.x=lerp(xx,CHUTE,e); it.r+=2; place(it); },E.in);
   it.el.remove(); $("prizeBox").append(it.el); it.x=131; it.r=0;
-  tween(480,e=>{ it.y=lerp(500,574,e); place(it); },E.bounce); await wait(250);
+  tween(480,e=>{ it.y=lerp(500,578,e); place(it); },E.bounce); await wait(250);
   sfx.thud(); sfx.win(); const p=toScreen(131,560); burst(p.x,p.y,70,{up:560,spread:420});
   bubble(); await wait(1150);
   it.el.remove(); openReveal();
@@ -508,26 +517,25 @@ async function bubble(){ const b=$("bubble");
   await wait(950); await tween(200,e=>b.setAttribute("opacity",1-e)); }
 function toScreen(x,y){ return new DOMPoint(x,y).matrixTransform($("machine").getScreenCTM()); }
 function nextRound(){ hide("reveal"); if(complete()){ setMode("idle"); $("machine").classList.remove("on"); $("coin").setAttribute("tabindex","0"); show("done"); return; }
-  $("machine").classList.add("on"); claw.len=REST; claw.open=1; if(spare){ dropIn(addItem([...spare,newChar(-1)])); spare=null; savePile(); store(); } tween(500,e=>claw.x=lerp(CHUTE,230,e)).then(()=>setMode("aim")); }
+  $("machine").classList.add("on"); claw.len=REST; claw.open=1; if(spare){ dropIn(addItem([...spare,newBall(-1)])); spare=null; savePile(); store(); } tween(500,e=>claw.x=lerp(CHUTE,230,e)).then(()=>setMode("aim")); }
 
 /* ── เปิดแคปซูล ── */
-const BALLS=["#f4a3b3","#8ec5e6","#ffd67a","#b7a5e0","#9fd3a6"];
-function capsuleSVG(char,color,q){
-  const ln=mix(color,"#3a2c4d",.6), m=q?`<text y="42" text-anchor="middle" font-size="58" font-weight="800" fill="${ln}">?</text>`:"";
+const tint=(el,c)=>{ for(const [k,v] of Object.entries({b:c,bt:mix(c,"#ffffff",.72),bs:mix(c,"#ffffff",.5),bl:mix(c,"#3a2c4d",.6)})) el.style.setProperty("--"+k,v); };
+function capsuleSVG(char,q){ // ลูกทึบ ตัวละครข้างในซ่อนไว้จนกว่าจะเปิด สีมาจาก tint()
+  const st='stroke="var(--bl)" stroke-linejoin="round"';
   return `<svg viewBox="-104 -104 208 208" aria-hidden="true">
-  <g class="glow"></g><circle r="92" fill="#fff" opacity=".22" class="inner"/>
-  <g class="char">${char==null?"":`<g transform="translate(0 -32) scale(1.75)">${charSVG(char)}</g>`}</g>
-  <g class="bot"><path d="M-92 4A92 92 0 0 0 92 4Z" fill="${color}" stroke="${ln}" stroke-width="5" stroke-linejoin="round"/><path d="M-70 34A78 78 0 0 0 -34 70" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="8" stroke-linecap="round"/><rect x="-97" y="0" width="194" height="12" rx="6" fill="${mix(color,"#ffffff",.45)}" stroke="${ln}" stroke-width="4"/></g>
-  <g class="top"><path d="M-92 -4A92 92 0 0 1 92 -4Z" fill="#eaf6ff" fill-opacity="${q?.9:.34}" stroke="${ln}" stroke-width="5" stroke-linejoin="round"/><path d="M-68 -34A76 76 0 0 1 -30 -70" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="9" stroke-linecap="round"/><rect x="-97" y="-12" width="194" height="12" rx="6" fill="${mix(color,"#ffffff",.6)}" stroke="${ln}" stroke-width="4"/></g>
-  <g class="crack" opacity="0" style="filter:drop-shadow(0 0 7px #fff3b8)"></g>${m}</svg>`;
+  <g class="char" opacity="0">${char==null?"":`<g transform="translate(0 -20) scale(2)">${charSVG(char)}</g>`}</g>
+  <g class="bot"><path d="M-92 4A92 92 0 0 0 92 4Z" fill="var(--b)" ${st} stroke-width="5"/><path d="M-70 34A78 78 0 0 0 -34 70" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="8" stroke-linecap="round"/><rect x="-97" y="0" width="194" height="12" rx="6" fill="var(--bs)" ${st} stroke-width="4"/></g>
+  <g class="top"><path d="M-92 -4A92 92 0 0 1 92 -4Z" fill="var(--bt)" ${st} stroke-width="5"/><path d="M-68 -34A76 76 0 0 1 -30 -70" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round"/><rect x="-97" y="-12" width="194" height="12" rx="6" fill="var(--bs)" ${st} stroke-width="4"/></g>
+  <g class="crack" opacity="0" style="filter:drop-shadow(0 0 7px #fff3b8)"></g>${q?`<text y="66" text-anchor="middle" font-size="58" font-weight="800" fill="var(--bl)">?</text>`:""}</svg>`;
 }
 let rv={token:0,state:"",taps:0,id:null,char:0};
 const anim=(el,k,o)=>el.animate(k,{easing:"ease-out",fill:"none",...o});
 function openReveal(){
-  setMode("reveal"); const {id,char}=save.pending,sp=!!prizes.get(id).special;
+  setMode("reveal"); const {id,char,ball=0}=save.pending; // สีเดียวกับลูกที่คีบได้ ของพิเศษจะเปลี่ยนเป็นทองตอนแตะ
   rv={token:rv.token+1,state:"in",taps:0,id,char}; const my=rv.token,c=$("capsule");
-  $("reveal").classList.toggle("special",sp); $("result").hidden=true; c.hidden=$("say").hidden=$("skip").hidden=false;
-  c.className=""; c.innerHTML=capsuleSVG(char,sp?"#f7c64b":pick(BALLS)); $("say").textContent=""; show("reveal"); sfx.pop();
+  $("reveal").classList.remove("special"); $("result").hidden=true; c.hidden=$("say").hidden=$("skip").hidden=false;
+  c.className=""; c.innerHTML=capsuleSVG(char); tint(c,ballColor(ball)); $("say").textContent=""; show("reveal"); sfx.pop();
   const a=RM.matches?anim(c,[{opacity:0},{opacity:1}],{duration:300})
     :anim(c,[{transform:"translateY(70vh) scale(.3)"},{transform:"translateY(-9%) scale(1.08)",offset:.55},{transform:"translateY(4%) scale(.97)",offset:.78},{transform:"none"}],{duration:800});
   a.onfinish=()=>{ if(my!==rv.token) return; rv.state="wait"; c.classList.add("wobble"); $("say").textContent="แตะเพื่อเปิด"; c.focus({preventScroll:true}); };
@@ -538,12 +546,13 @@ function crack(n){ const w=[0,34,64,97][n]; let s=`<rect x="${-w}" y="-4" width=
 async function tapCapsule(){
   audio(); if(rv.state!=="wait") return;
   const my=rv.token,c=$("capsule"),n=++rv.taps; crack(n); sfx.tap(n);
+  if(n===2&&prizes.get(rv.id).special){ $("reveal").classList.add("special"); tint(c,"#f7c64b"); sfx.win(); }
   if(!RM.matches){ const d=3+n*5; anim(c,[0,1,-1,.8,-.8,.4,0].map(k=>({transform:`translateX(${k*d}px) rotate(${k*d*.7}deg)`})),{duration:240+n*70}); }
   if(n<3){ $("say").textContent=n===1?"อีกนิด!":"อีกทีเดียว!"; return; }
   rv.state="open"; $("say").textContent=""; c.classList.remove("wobble");
   await wait(480); if(my!==rv.token) return;
   const sp=$("reveal").classList.contains("special"),q=s=>c.querySelector(s); sfx.open(sp);
-  q(".crack").setAttribute("opacity",0); q(".inner").setAttribute("opacity",0);
+  q(".crack").setAttribute("opacity",0); q(".char").setAttribute("opacity",1);
   if(RM.matches){ anim(c,[{opacity:1},{opacity:0}],{duration:350,fill:"forwards"}); await wait(350); if(my===rv.token) showCard(); return; }
   const fl=$("flash"); fl.style.display="block"; const fa=anim(fl,[{opacity:.95},{opacity:0}],{duration:520}); fa.onfinish=fa.oncancel=()=>fl.style.display="none";
   const o={duration:750,fill:"forwards",easing:"cubic-bezier(.15,.7,.4,1)"};
@@ -556,7 +565,7 @@ async function tapCapsule(){
 function showCard(){
   rv.token++; rv.state="card"; save.pending=null; store(); counts();
   const c=$("capsule"); c.getAnimations().forEach(a=>a.cancel()); c.hidden=$("say").hidden=$("skip").hidden=true;
-  const R=$("result"),p=prizes.get(rv.id),card=R.querySelector(".card"); fillCard(R,p); R.querySelector(".peek").innerHTML=charSVG(rv.char); R.hidden=false;
+  const R=$("result"),p=prizes.get(rv.id); $("reveal").classList.toggle("special",!!p.special); const card=R.querySelector(".card"); fillCard(R,p); R.querySelector(".peek").innerHTML=charSVG(rv.char); R.hidden=false;
   $("again").textContent=complete()?"ครบแล้ว!":"เล่นอีกครั้ง"; sfx.flip();
   if(RM.matches) anim(R,[{opacity:0},{opacity:1}],{duration:350});
   else { R.classList.add("flip"); const fl=anim(card,[{transform:"translateY(70vh) rotateY(180deg)"},{transform:"translateY(0) rotateY(180deg)",offset:.5},{transform:"rotateY(0)"}],{duration:1000,easing:"ease-in-out"}); fl.onfinish=fl.oncancel=()=>R.classList.remove("flip");
@@ -580,7 +589,7 @@ function fillCard(root,p){
   const yt=/^https?:$/.test(location.protocol)&&youtubeId(p.link); // YouTube ไม่ยอมเล่นเมื่อเปิดจากไฟล์ในเครื่อง
   if(yt){ const v=add("iframe","c-video"); v.title=p.title||"YouTube"; v.referrerPolicy="strict-origin-when-cross-origin";
     v.allow="autoplay; encrypted-media; picture-in-picture; fullscreen"; v.allowFullscreen=true; v.src="https://www.youtube-nocookie.com/embed/"+yt+"?playsinline=1&rel=0"; }
-  if(p.link){ const a=add("a","btn main",p.linkText||"เปิดลิงก์"); a.href=p.link; a.target="_blank"; a.rel="noopener noreferrer"; }
+  else if(p.link){ const a=add("a","btn main",p.linkText||"เปิดลิงก์"); a.href=p.link; a.target="_blank"; a.rel="noopener noreferrer"; }
 }
 
 /* ── หน้าต่างต่างๆ ── */
@@ -596,7 +605,7 @@ function openCollection(){
       else { const e=document.createElement("span"); e.className="e"; e.textContent=p.emoji||"💌"; b.append(e); }
       const s=document.createElement("small"); s.textContent=p.title||p.message||""; b.append(s);
       b.onclick=()=>{ fillCard($("view").querySelector(".result"),p); show("view"); $("closeView").focus(); };
-    } else { b.disabled=true; b.setAttribute("aria-label","ยังไม่ได้"); b.innerHTML=capsuleSVG(null,mix(base,"#ffffff",.2),true); }
+    } else { b.disabled=true; b.setAttribute("aria-label","ยังไม่ได้"); b.innerHTML=capsuleSVG(null,true); tint(b,mix(base,"#ffffff",.2)); }
     g.append(b);
   }
   show("col"); $("closeCol").focus();
