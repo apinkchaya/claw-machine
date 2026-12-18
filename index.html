@@ -28,6 +28,7 @@ const CHARACTERS = [];
    message : ข้อความ (ขึ้นบรรทัดใหม่ใช้ \n)
    image   : รูป เช่น "images/1.jpg"
    link    : ลิงก์                 linkText : คำบนปุ่มลิงก์
+             (ถ้าเป็นลิงก์ YouTube จะมีตัวเล่นในการ์ดให้เอง เห็นเฉพาะตอนเปิดผ่านเว็บจริง)
    special : true = แคปซูลทอง
    ช่องไหนไม่ใช้ ไม่ต้องใส่                                            */
 const PRIZES = [
@@ -103,16 +104,22 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #say{position:relative;color:#fff;font-size:22px;font-weight:700;margin-top:30px;min-height:34px}
 #skip{position:absolute;right:16px;top:max(14px,env(safe-area-inset-top));min-height:44px;padding:0 18px;color:#fff;
   border:2px solid rgba(255,255,255,.6);border-radius:22px;font-size:15px;font-weight:600}
-#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+/* #flash กับ #fx ต้องซ่อนเมื่อไม่ใช้ เพราะ YouTube ไม่รับคลิกถ้ามีอะไรคลุมอยู่ แม้จะโปร่งใส */
+#flash{display:none;position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 [hidden]{display:none!important}
 
-.result{position:relative;display:flex;flex-direction:column;align-items:center;width:100%;max-width:340px;max-height:100%;perspective:1100px}
+.result{position:relative;display:flex;flex-direction:column;align-items:center;width:100%;max-width:340px;max-height:100%}
 .peek{width:96px;height:80px;margin-bottom:-18px;flex:none;overflow:visible;z-index:0}
-.card{position:relative;z-index:1;width:100%;min-height:0;display:flex;transform-style:preserve-3d}
-.front,.back{backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:26px;border:3px solid var(--line)}
-.front{width:100%;background:var(--paper);padding:26px 22px;min-height:210px;max-height:62dvh;overflow:auto;
-  display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px}
-.front>:first-child{margin-top:auto}.front>:last-child{margin-bottom:auto}
+.card{position:relative;z-index:1;width:100%;min-height:0;display:flex}
+/* 3 มิติใช้เฉพาะตอนพลิกการ์ด */
+.flip{perspective:1100px}.flip .card{transform-style:preserve-3d}
+.flip .front,.flip .back{backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.result:not(.flip) .back{display:none}
+.front,.back{border-radius:26px;border:3px solid var(--line)}
+.front{width:100%;background:var(--paper);padding:12px 4px;min-height:210px;max-height:62dvh;display:flex}
+/* กล่องที่เลื่อนได้กับตัวเล่นคลิปต้องไม่มีมุมโค้ง ไม่งั้น YouTube จะกดไม่ติด ความโค้งอยู่ที่ .front แทน */
+.scroll{flex:1;min-width:0;overflow:auto;padding:14px 18px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px}
+.scroll>:first-child{margin-top:auto}.scroll>:last-child{margin-bottom:auto}
 .gold .front{background:#fffaf0;border-color:#d7a12f;box-shadow:inset 0 0 0 5px #ffe9ae}
 .back{position:absolute;inset:0;transform:rotateY(180deg);
   background:radial-gradient(circle,#fff 16%,transparent 18%) 0 0/34px 34px var(--main)}
@@ -120,6 +127,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .c-emoji{font-size:74px;line-height:1.1}
 .c-title{font-size:23px;font-weight:800;line-height:1.35}
 .c-img{max-width:100%;max-height:36dvh;border-radius:14px;object-fit:contain}
+.c-video{width:100%;aspect-ratio:16/9;border:0;flex:none;background:#000}
 .c-msg{font-size:18px;line-height:1.65;white-space:pre-line;overflow-wrap:anywhere}
 .btn{min-height:52px;padding:0 24px;border-radius:26px;font-weight:700;font-size:17px;border:3px solid var(--line);
   background:var(--paper);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
@@ -144,7 +152,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .cell svg{width:62%}
 #done .sheet{max-width:350px;padding:32px 24px;text-align:center;align-items:center;gap:12px}
 #done p{line-height:1.65}
-#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
+#fx{display:none;position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
 
 @media (prefers-reduced-motion:reduce){
   .wobble,#rays,.on .bulb,#hint{animation:none}
@@ -272,7 +280,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <div id="say" aria-live="polite"></div>
   <div class="result" id="result" hidden>
     <svg class="peek" viewBox="-34 -34 68 56" aria-hidden="true"></svg>
-    <div class="card"><div class="front"></div><div class="back"></div></div>
+    <div class="card"><div class="front"><div class="scroll"></div></div><div class="back"></div></div>
     <div class="row"><button class="btn" id="toCol">ของสะสม</button><button class="btn main" id="again">เล่นอีกครั้ง</button></div>
   </div>
   <button id="skip">ข้าม</button>
@@ -284,7 +292,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 </div>
 
 <div class="overlay" id="view" role="dialog" aria-modal="true" aria-label="ดูของที่ได้">
-  <div class="result"><div class="card"><div class="front"></div></div><div class="row"><button class="btn" id="closeView">กลับ</button></div></div>
+  <div class="result"><div class="card"><div class="front"><div class="scroll"></div></div></div><div class="row"><button class="btn" id="closeView">กลับ</button></div></div>
 </div>
 
 <div class="overlay" id="done" role="dialog" aria-modal="true" aria-label="สะสมครบแล้ว">
@@ -537,7 +545,7 @@ async function tapCapsule(){
   const sp=$("reveal").classList.contains("special"),q=s=>c.querySelector(s); sfx.open(sp);
   q(".crack").setAttribute("opacity",0); q(".inner").setAttribute("opacity",0);
   if(RM.matches){ anim(c,[{opacity:1},{opacity:0}],{duration:350,fill:"forwards"}); await wait(350); if(my===rv.token) showCard(); return; }
-  anim($("flash"),[{opacity:.95},{opacity:0}],{duration:520});
+  const fl=$("flash"); fl.style.display="block"; const fa=anim(fl,[{opacity:.95},{opacity:0}],{duration:520}); fa.onfinish=fa.oncancel=()=>fl.style.display="none";
   const o={duration:750,fill:"forwards",easing:"cubic-bezier(.15,.7,.4,1)"};
   anim(q(".top"),[{transform:"none",opacity:1},{transform:"translate(60px,-190px) rotate(50deg)",opacity:0}],o);
   anim(q(".bot"),[{transform:"none",opacity:1},{transform:"translate(-40px,190px) rotate(-35deg)",opacity:0}],o);
@@ -551,25 +559,35 @@ function showCard(){
   const R=$("result"),p=prizes.get(rv.id),card=R.querySelector(".card"); fillCard(R,p); R.querySelector(".peek").innerHTML=charSVG(rv.char); R.hidden=false;
   $("again").textContent=complete()?"ครบแล้ว!":"เล่นอีกครั้ง"; sfx.flip();
   if(RM.matches) anim(R,[{opacity:0},{opacity:1}],{duration:350});
-  else { anim(card,[{transform:"translateY(70vh) rotateY(180deg)"},{transform:"translateY(0) rotateY(180deg)",offset:.5},{transform:"rotateY(0)"}],{duration:1000,easing:"ease-in-out"});
+  else { R.classList.add("flip"); const fl=anim(card,[{transform:"translateY(70vh) rotateY(180deg)"},{transform:"translateY(0) rotateY(180deg)",offset:.5},{transform:"rotateY(0)"}],{duration:1000,easing:"ease-in-out"}); fl.onfinish=fl.oncancel=()=>R.classList.remove("flip");
     anim(R.querySelector(".peek"),[{transform:"translateY(70px)",opacity:0},{transform:"translateY(70px)",opacity:0,offset:.72},{transform:"translateY(-8px)",opacity:1,offset:.9},{transform:"none"}],{duration:1350});
     anim(R.querySelector(".row"),[{opacity:0},{opacity:0,offset:.75},{opacity:1}],{duration:1250}); }
   $("again").focus({preventScroll:true});
 }
+function youtubeId(link){ // รองรับ youtu.be, watch?v=, shorts, live, embed
+  try{ const u=new URL(link),h=u.hostname.replace(/^(www|m|music)\./,""); let id="";
+    if(h==="youtu.be") id=u.pathname.split("/")[1];
+    else if(h==="youtube.com"||h==="youtube-nocookie.com") id=u.searchParams.get("v")||(u.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/)||[])[1];
+    return /^[\w-]{11}$/.test(id||"")?id:null; }catch{ return null; }
+}
 function fillCard(root,p){
-  root.classList.toggle("gold",!!p.special); const f=root.querySelector(".front"); f.replaceChildren(); f.scrollTop=0;
+  root.classList.toggle("gold",!!p.special); const f=root.querySelector(".scroll"); f.replaceChildren(); f.scrollTop=0;
   const add=(tag,cls,text)=>{ const e=document.createElement(tag); e.className=cls; if(text!=null) e.textContent=text; f.append(e); return e; };
   if(p.emoji) add("div","c-emoji",p.emoji);
   if(p.title) add("div","c-title",p.title);
   if(p.image){ const m=add("img","c-img"); m.alt=p.title||""; m.onerror=()=>{ m.remove(); if(!f.children.length) add("div","c-emoji","🎁"); }; m.src=p.image; }
   if(p.message) add("div","c-msg",p.message);
+  const yt=/^https?:$/.test(location.protocol)&&youtubeId(p.link); // YouTube ไม่ยอมเล่นเมื่อเปิดจากไฟล์ในเครื่อง
+  if(yt){ const v=add("iframe","c-video"); v.title=p.title||"YouTube"; v.referrerPolicy="strict-origin-when-cross-origin";
+    v.allow="autoplay; encrypted-media; picture-in-picture; fullscreen"; v.allowFullscreen=true; v.src="https://www.youtube-nocookie.com/embed/"+yt+"?playsinline=1&rel=0"; }
   if(p.link){ const a=add("a","btn main",p.linkText||"เปิดลิงก์"); a.href=p.link; a.target="_blank"; a.rel="noopener noreferrer"; }
 }
 
 /* ── หน้าต่างต่างๆ ── */
 function show(id){ if(!$(id).classList.contains("show")){ $(id).classList.add("show"); opened++; } input={stick:0,left:false,right:false}; }
-function hide(id){ if($(id).classList.contains("show")){ $(id).classList.remove("show"); opened--; } }
+function hide(id){ if($(id).classList.contains("show")){ $(id).classList.remove("show"); opened--; $(id).querySelectorAll("iframe").forEach(v=>v.remove()); } }
 function openCollection(){
+  $("result").querySelectorAll("iframe").forEach(v=>{ v.src=v.src; }); // หยุดเพลงก่อนเปิดหน้าสะสม
   const g=$("grid"); g.replaceChildren(); counts();
   for(const [id,p] of prizes){
     const b=document.createElement("button"),got=save.found.includes(id)&&save.pending?.id!==id; b.className="cell"+(got?"":" no")+(got&&p.special?" gold":"");
@@ -588,10 +606,10 @@ function openCollection(){
 const fx=$("fx"),cx=fx.getContext("2d"); let parts=[];
 function sizeFx(){ const d=Math.min(2,devicePixelRatio||1); fx.width=innerWidth*d; fx.height=innerHeight*d; cx.setTransform(d,0,0,d,0,0); }
 function burst(x,y,n,{up=400,spread=500,star=false,gold=false}={}){
-  if(RM.matches) return; const col=gold?["#ffd66e","#fff3c4","#f5b942","#ffffff"]:["#f4a3b3","#8ec5e6","#ffd67a","#b7a5e0","#9fd3a6","#ffffff"];
+  if(RM.matches) return; fx.style.display="block"; const col=gold?["#ffd66e","#fff3c4","#f5b942","#ffffff"]:["#f4a3b3","#8ec5e6","#ffd67a","#b7a5e0","#9fd3a6","#ffffff"];
   for(let i=0;i<n;i++){ const a=rnd(0,6.283),s=rnd(.15,1)*spread; parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-rnd(.3,1)*up,r:rnd(0,6),w:rnd(-9,9),z:rnd(4,9),c:pick(col),l:rnd(1,2),star:star&&i%2===0}); } }
 function drawFx(dt){
-  if(!parts.length) return; cx.clearRect(0,0,innerWidth,innerHeight); parts=parts.filter(p=>(p.l-=dt)>0);
+  if(!parts.length) return; cx.clearRect(0,0,innerWidth,innerHeight); parts=parts.filter(p=>(p.l-=dt)>0); if(!parts.length){ fx.style.display="none"; return; }
   for(const p of parts){ p.vx*=1-1.6*dt; p.vy=p.vy*(1-1.1*dt)+760*dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.r+=p.w*dt;
     cx.save(); cx.translate(p.x,p.y); cx.rotate(p.r); cx.globalAlpha=Math.min(1,p.l*2); cx.fillStyle=p.c;
     if(p.star){ cx.beginPath(); for(let i=0;i<8;i++){ const q=i%2?p.z*.32:p.z*1.2; cx.lineTo(Math.cos(i*.7854)*q,Math.sin(i*.7854)*q); } cx.fill(); }
